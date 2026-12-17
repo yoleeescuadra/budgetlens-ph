@@ -1,0 +1,13 @@
+Leaflet 1.9.4, npm registry leaflet package, BSD-2-Clause (see LICENSE).
+https://leafletjs.com/
+
+Offline coastline adapted from Natural Earth Land 1:10m, v5.1.2 (public domain).
+https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_land.geojson
+Polygons selected when their bounds intersect 122–127 E and 8.5–14 N.
+Land display coordinates rounded to five decimal places. No budget coordinates are rounded.
+https://www.naturalearthdata.com/about/terms-of-use/
+
+Optional online street map tiles (no prefetch or bulk downloads):
+https://tile.openstreetmap.org/
+https://www.openstreetmap.org/copyright
+https://operations.osmfoundation.org/policies/tiles/
