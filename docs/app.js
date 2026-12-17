@@ -90,14 +90,16 @@ function renderOverview() {
   const matches=new Set(group?.map(row)??[]);
   const mapView=(v,klass)=>{
     const [,,w,h]=v.viewBox;
-    const marker=(type,xy,ll)=>{
-      const id=klass+'-'+type;
-      const [x,y]=xy;return '<div class="overview-pin pin-'+type+'" style="--pin-x:'+x/w*100+'%;--pin-y:'+y/h*100+'%"><button class="pin-point" type="button" data-overview-pin aria-label="Shared '+type+'" aria-describedby="'+id+'" aria-expanded="false" aria-controls="'+id+'"></button><div class="pin-caption"><strong>Shared '+type+'</strong><code id="'+id+'">'+ll.join(', ')+'</code></div></div>';
+    const marker=(type,xy)=>{
+      const [x,y]=xy;return '<div class="overview-pin pin-'+type+'" style="--pin-x:'+x/w*100+'%;--pin-y:'+y/h*100+'%"><button class="pin-point" type="button" data-overview-pin="'+type+'" aria-label="Shared '+type+'" aria-expanded="false" aria-controls="overview-coordinate-'+type+'"></button><div class="pin-caption" aria-hidden="true"><strong>Shared '+type+'</strong></div></div>';
     };
-    return '<div class="overview-map '+klass+'" style="--ratio:'+w+'/'+h+'"><img width="'+w+'" height="'+h+'" src="'+lens+esc(v.file)+'" alt="Terrain and existing streets around the two budget points in Leyte"><span class="map-place">⌖ &nbsp; Leyte, PH</span><span class="map-north" aria-label="North">N<br>▲</span>'+marker('end',v.endXY,design.endLatLon)+marker('start',v.startXY,design.startLatLon)+'<span class="overview-scale" aria-label="Scale: 200 metres" style="--bar:'+v.bar200mPixels/w*100+'%"><span aria-hidden="true">200 m</span></span><button class="full-map-button icon-button" type="button" data-full-map aria-label="Full map">'+expandIcon+'<span>Full map</span></button></div>';
+    return '<div class="overview-map '+klass+'" style="--ratio:'+w+'/'+h+'"><img width="'+w+'" height="'+h+'" src="'+lens+esc(v.file)+'" alt="Terrain and existing streets around the two budget points in Leyte"><span class="map-place">⌖ &nbsp; Leyte, PH</span><span class="map-north" aria-label="North">N<br>▲</span>'+marker('end',v.endXY)+marker('start',v.startXY)+'<span class="overview-scale" aria-label="Scale: 200 metres" style="--bar:'+v.bar200mPixels/w*100+'%"><span aria-hidden="true">200 m</span></span><button class="full-map-button icon-button" type="button" data-full-map aria-label="Full map">'+expandIcon+'<span>Full map</span></button></div>';
   };
   overview.innerHTML='<figure class="editorial-map">'+design.views.map((v,i)=>mapView(v,i?'overview-mobile':'overview-desktop')).join('')+
-    '<figcaption><span>Listed endpoints only. No route shown.</span><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> <span aria-hidden="true">·</span> USGS terrain</span></figcaption></figure>';
+    '<figcaption><span>Listed endpoints only. No route shown.</span><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> <span aria-hidden="true">·</span> USGS terrain</span></figcaption></figure>'+
+    '<dl class="overview-coordinates" id="overview-coordinates" aria-label="Shared budget coordinates" hidden>'+
+    [['start',design.startLatLon],['end',design.endLatLon]].map(([type,ll])=>'<div id="overview-coordinate-'+type+'" hidden><dt>Shared '+type+'</dt><dd>'+esc(ll.join(', '))+'</dd></div>').join('')+'</dl>'+
+    '<p id="overview-coordinate-status" class="visually-hidden" role="status"></p>';
   const dots=[...all].sort((a,b)=>row(a)-row(b)).map(f=>'<i'+(matches.has(row(f))?' class="dot-match"':'')+'></i>').join('');
   region.innerHTML='<div><h2>Only '+matches.size+' of '+totals.entries+'</h2><p>Eastern Visayas entries share both points.</p></div><div class="dot-grid" aria-hidden="true">'+dots+'</div><a href="#explore">Explore all '+totals.entries+' entries <span aria-hidden="true">→</span></a><button id="copy-comparison" type="button">Copy comparison link</button>';
 }
@@ -173,6 +175,11 @@ function methods() {
   '<div class="buttons"><a class="btn" href="'+dataPath+'.csv" download>Download CSV</a><a class="btn" href="'+dataPath+'.geojson" download>Download GeoJSON</a><a class="btn" href="'+publishedPdf+'" download>Download original PDF</a><a class="btn" href="./data/verify.py" download>Download verifier</a></div>'+
   '<p class="fine">Source PDF SHA-256: <code style="overflow-wrap:anywhere">'+esc(p.source_pdf_sha256)+'</code></p>';
 }
+function restorePinFocus(fallback) {
+  const trigger=pin?.trigger;
+  pin=null;
+  (trigger?.isConnected && trigger.tabIndex>=0 ? trigger : fallback)?.focus();
+}
 function renderPin(info) {
   document.querySelector('#pin-evidence')?.remove();
   const div=document.createElement('div'); div.id='pin-evidence'; div.className='source-card pin-evidence';
@@ -210,15 +217,23 @@ panel.addEventListener('click',e=>{
   const evidenceBtn=e.target.closest('#read-evidence');if(evidenceBtn){openEvidence(evidenceBtn);return;}
   const copyBtn=e.target.closest('[data-copy]');
   if(copyBtn){copy(copyBtn.dataset.copy);return;}
-  if(e.target.closest('#close-pin')){document.querySelector('#pin-evidence')?.remove();pin=null;panel.querySelector('h1,h2')?.focus({preventScroll:true});return;}
+  if(e.target.closest('#close-pin')){document.querySelector('#pin-evidence')?.remove();restorePinFocus(panel.querySelector('h1,h2'));return;}
 });
 document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();panel.querySelector('h1,h2')?.focus();});
 overview.addEventListener('click',e=>{
   const mapButton=e.target.closest('[data-full-map]');if(mapButton){openFullMap(mapButton);return;}
-  const marker=e.target.closest('[data-overview-pin]');if(marker)marker.setAttribute('aria-expanded',String(marker.getAttribute('aria-expanded')!=='true'));
+  const marker=e.target.closest('[data-overview-pin]');
+  if(!marker)return;
+  const type=marker.dataset.overviewPin;
+  const target=document.getElementById(marker.getAttribute('aria-controls'));
+  target.hidden=!target.hidden;
+  overview.querySelectorAll('[data-overview-pin="'+type+'"]').forEach(btn=>btn.setAttribute('aria-expanded',String(!target.hidden)));
+  const output=overview.querySelector('#overview-coordinates');
+  output.hidden=!output.querySelector('div:not([hidden])');
+  overview.querySelector('#overview-coordinate-status').textContent=target.hidden?'Shared '+type+' coordinates hidden.':'Shared '+type+': '+target.querySelector('dd').textContent;
 });
 fullMap.addEventListener('click',e=>{
-  if(e.target.closest('#close-pin')){e.target.closest('#pin-evidence').remove();fullMap.querySelector('.close-x')?.focus();}
+  if(e.target.closest('#close-pin')){e.target.closest('#pin-evidence').remove();restorePinFocus(fullMap.querySelector('.close-x'));}
   if(e.target.closest('a[href^="#"]'))fullMap.close();
 });
 document.querySelector('#global-search').addEventListener('submit',e=>{

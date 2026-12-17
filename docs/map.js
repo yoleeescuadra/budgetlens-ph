@@ -24,7 +24,7 @@ export function initMap(el,{onPin}={}) {
   select.setAttribute('aria-label','Map background');
   select.innerHTML='<option value="coastline">Coastline</option><option value="street">Street map</option>';
   const zoomOut=document.createElement('button'), zoomIn=document.createElement('button'), reset=document.createElement('button');
-  for(const [btn,label,content] of [[zoomOut,'Zoom out','−'],[zoomIn,'Zoom in','+'],[reset,'Fit map to current results','Recenter']]){
+  for(const [btn,label,content] of [[zoomOut,'Zoom out','−'],[zoomIn,'Zoom in','+'],[reset,'Recenter map on current results','Recenter']]){
     btn.type='button'; btn.className='bl-map-btn';btn.setAttribute('aria-label',label);btn.textContent=content;
   }
   zoomOut.onclick=()=>map.zoomOut();
@@ -90,9 +90,11 @@ export function initMap(el,{onPin}={}) {
       const label=roles.join(' and ') + ' pin, '+links.length+(links.length===1?' reference':' references')+'; '+links.map(link=>'row '+link.id).join(', ');
       const icon=L.divIcon({className:'bl-pin bl-pin-'+type+(isSelected?' bl-pin-selected':''),html:'<span>'+glyph+'</span>'+(isSelected&&type!=='both'?'<b class="bl-pin-label">'+(type==='start'?'Start':'End')+'</b>':''),iconSize:[32,36],iconAnchor:[16,35]});
       const marker=L.marker([lat,lon],{icon,title:label,alt:label,keyboard:isSelected,riseOnHover:true,zIndexOffset:isSelected?1000:0}).addTo(markers);
-      marker.getElement().setAttribute('aria-label',label);
-      marker.on('click',()=>onPin?.({lat,lon,links}));
-      if(isSelected)marker.getElement().addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();onPin?.({lat,lon,links})}});
+      const trigger=marker.getElement();
+      trigger.setAttribute('aria-label',label);
+      const activate=()=>onPin?.({lat,lon,links,trigger});
+      marker.on('click',activate);
+      if(isSelected)trigger.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();activate();}});
     }
     if(!pts.length&&shown.size)pts=[...shown.values()];
     if(fit){bounds=L.latLngBounds(pts);map.invalidateSize({pan:false,animate:false});focusBounds();autoMode()}
