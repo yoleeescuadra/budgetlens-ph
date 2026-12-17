@@ -11,3 +11,5 @@ Optional online street map tiles (no prefetch or bulk downloads):
 https://tile.openstreetmap.org/
 https://www.openstreetmap.org/copyright
 https://operations.osmfoundation.org/policies/tiles/
+
+Satellite inset: S2C_51PXN_20250415_0_L2A, acquired Apr 15 2025. Contains modified Copernicus Sentinel data (2025). TCI crop reprojected to EPSG:3857; public source and processing in leyte-satellite.json.

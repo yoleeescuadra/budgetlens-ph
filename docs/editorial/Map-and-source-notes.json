@@ -1,0 +1,69 @@
+{
+  "description": "Use only with these two georeferenced overview illustrations. Units are SVG viewBox pixels. Origin is the top left. North is up. Each point is shared by both budget entries. No route geometry is included as a project feature.",
+  "attribution": "© OpenStreetMap contributors · USGS terrain",
+  "OSM": "https://www.openstreetmap.org/copyright",
+  "elevation": "SRTM data courtesy of the U.S. Geological Survey via AWS Terrain Tiles, smoothed for visual context.",
+  "source": "https://registry.opendata.aws/terrain-tiles/",
+  "startLatLon": [
+    11.120961,
+    124.569108
+  ],
+  "endLatLon": [
+    11.124686,
+    124.562886
+  ],
+  "views": [
+    {
+      "file": "Leyte-desktop.svg",
+      "viewBox": [
+        0,
+        0,
+        670,
+        524
+      ],
+      "startXY": [
+        423.9346,
+        331.9826
+      ],
+      "endXY": [
+        246.0654,
+        223.457
+      ],
+      "bar200mPixels": 52.344
+    },
+    {
+      "file": "Leyte-mobile.svg",
+      "viewBox": [
+        0,
+        0,
+        326,
+        203
+      ],
+      "startXY": [
+        211.5868,
+        137.2348
+      ],
+      "endXY": [
+        114.4132,
+        77.945
+      ],
+      "bar200mPixels": 28.596
+    }
+  ],
+  "transcriptions": [
+    {
+      "regionRow": 57,
+      "pdfPage": 79,
+      "printedPage": 818,
+      "projectRowOnPage": 3,
+      "projectNameAsPrinted": "Construction of Brgy. Kadaohan-San Jose Sitio Hubas FMR, Brgy. Kadaohan, Ormoc City, Leyte"
+    },
+    {
+      "regionRow": 58,
+      "pdfPage": 79,
+      "printedPage": 818,
+      "projectRowOnPage": 4,
+      "projectNameAsPrinted": "Concreting of Brgy. Kang-iras to Brgy. Tuguipa FMR, Brgy. Kang-iras and Brgy. Tuguipa, Hilongos, Leyte"
+    }
+  ]
+}

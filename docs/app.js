@@ -1,4 +1,3 @@
-import { initMap } from './map.js';
 import { filterEntries, provinceLabel, stableId, parseHash, summarize, pesos } from './model.js';
 
 const panel = document.querySelector('#panel');
@@ -6,6 +5,12 @@ const stage = document.querySelector('#content');
 const frame = document.querySelector('#map-frame');
 const notice = document.querySelector('#notice');
 const label = document.querySelector('#map-label');
+const overview = document.querySelector('#overview');
+const region = document.querySelector('#regional-context');
+const fullMap = document.querySelector('#full-map');
+const mapHome = document.querySelector('#map-home');
+const lens = './editorial/';
+const evidence = document.querySelector('#evidence');
 const dataPath = './data/Eastern_Visayas_Farm_Roads_FY2026';
 const publishedPdf = './data/DBM-FMR-source.pdf';
 const row = f => Number(f.properties.region_row);
@@ -13,7 +18,9 @@ const placeholders = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => placeholders[c]);
 const fmt = new Intl.NumberFormat('en-PH');
 const short = n => n >= 1e6 ? '₱' + new Intl.NumberFormat('en-PH', {maximumFractionDigits:3}).format(n/1e6) + 'M' : pesos(n);
-let all = [], byId = new Map(), map, state, totals, pin = null;
+let all = [], byId = new Map(), map, state, totals, design, pin = null, searchFocus=false;
+let evidenceTrigger, mapTrigger, mapLoad;
+const globalQuery = document.querySelector('#global-query');
 let filters = { query:'', province:'', work:'' };
 let noticeTimeout;
 function hint(text) {
@@ -41,22 +48,85 @@ const source = entries => {
 };
 function card(f) {
   const p=f.properties;
-  return '<a class="entry" href="#'+stableId(f)+'" id="entry-link-'+row(f)+'"><span class="badge" aria-label="Region row '+row(f)+'">'+row(f)+'</span><span><strong>'+esc(p.locality_label)+'</strong><small>'+esc(p.location_short)+'</small></span><span class="money" aria-label="'+esc(pesos(p.appropriation_php))+'">'+esc(short(p.appropriation_php))+'</span></a>';
+  return '<a class="entry" href="#'+stableId(f)+'" id="entry-link-'+row(f)+'"><span class="badge" aria-label="Region row '+row(f)+'">'+row(f)+'</span><span><strong>'+esc(p.locality_label)+'</strong><small>'+esc(p.location_short)+'</small>'+(state?.view==='explore' && totals?.matchingGroups.some(group=>group.includes(f))?'<span class="match-badge">Shared coordinates</span>':'')+'</span><span class="money" aria-label="'+esc(pesos(p.appropriation_php))+'">'+esc(short(p.appropriation_php))+'</span></a>';
+}
+function ensureMap() {
+  if (mapLoad) return mapLoad;
+  const host = document.querySelector('#map');
+  host.innerHTML = '<p class="map-feedback" role="status">Loading the interactive map…</p>';
+  mapLoad = import('./map.js').then(({initMap}) => {
+    host.replaceChildren();
+    map = initMap(host, {onPin: info => { pin=info; renderPin(info); }});
+    updateMap();
+  }).catch(() => {
+    host.innerHTML = '<p class="map-feedback" role="status">Interactive map unavailable. You can still search the entries and check the budget records.</p>';
+    frame.querySelector('.map-actions').replaceChildren();
+  });
+  return mapLoad;
 }
 function updateMap(fit=true) {
-  if(!map || !state || state.view==='methods') return;
+  if(!map || !state || state.view==='methods' || (state.view==='compare' && !fullMap.open)) return;
   const filtered=state.view==='explore' ? filterEntries(all,filters) : all.filter(f=>state.ids.includes(row(f)));
   label.innerHTML='<span aria-hidden="true">●</span> '+esc(state.view==='explore' ? (filters.province || 'Eastern Visayas') : (filtered[0] ? provinceLabel(filtered[0]) : 'Eastern Visayas'));
   map.resize(); map.render({all,filtered,selectedIds:state.ids,fit});
 }
+const searchIcon='<svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6"/></svg>';
+const expandIcon='<svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>';
+const information='<span class="info-symbol" aria-hidden="true">ⓘ</span>';
 function comparison() {
-  const group = state.ids.map(id=>byId.get(id)).filter(Boolean);
-  return '<p class="kicker">Leyte · FY 2026 budget</p><h1 id="view-title" tabindex="-1">Two roads. <em>Same map pins?</em></h1>'+
-    '<p class="lede">The budget lists identical start and end coordinates for these two farm-to-market road entries. A data entry error is possible. The actual locations and cause are unconfirmed.</p>'+
-    '<div class="cards">'+group.map(card).join('')+'</div>'+source(group)+
-    '<div class="buttons">'+btn('Explore all '+totals.entries+' entries','#explore')+'<button class="btn" data-copy="'+esc(canonical('#compare'))+'">Copy comparison link</button></div>'+
-    '<p class="fine">These are budget appropriations, not proof of spending or construction. <a href="#methods">How we checked</a></p>';
+  const group=state.ids.map(id=>byId.get(id)).filter(Boolean);
+  const entry=f=>{
+    const p=f.properties;
+    return '<a class="compare-entry" href="#'+stableId(f)+'"><strong>'+esc(p.locality_label)+'</strong><span class="compare-money" aria-label="'+esc(pesos(p.appropriation_php))+'">'+esc(short(p.appropriation_php))+'</span><b>'+esc(p.work)+'</b><span class="road">'+esc(p.location_short.replace('Kadaohan-San Jose Sitio Hubas','Kadaohan–San Jose, Sitio Hubas'))+'</span></a>';
+  };
+  return '<p class="eyebrow lead-eyebrow">Leyte <span>/</span> FY 2026 <span>/</span> Farm-to-market roads</p><h1 id="view-title" tabindex="-1">Two road entries list the same coordinates</h1>'+
+    '<div class="ledger">'+group.map(entry).join('')+'</div>'+
+    '<div class="proof-actions"><button class="btn primary" id="read-evidence" type="button">'+searchIcon+'<span>Read both entries</span></button><a class="official" href="'+esc(group[0]?.properties.source_url)+'" target="_blank" rel="noopener"><strong>Open DBM PDF ↗</strong><small>Page 79, rows 3–4</small></a></div>'+
+    '<p class="plain-caveat">'+information+'<span>These are budget allocations, not proof of what was built or paid for.</span></p>'+
+    '<p class="mobile-finding"><strong>Only '+group.length+' of '+totals.entries+'</strong> Eastern Visayas entries share both points.</p>';
 }
+function renderOverview() {
+  const group=totals.matchingGroups.find(g=>state.ids.every(id=>g.some(f=>row(f)===id)));
+  const matches=new Set(group?.map(row)??[]);
+  const mapView=(v,klass)=>{
+    const [,,w,h]=v.viewBox;
+    const marker=(type,xy,ll)=>{
+      const id=klass+'-'+type;
+      const [x,y]=xy;return '<div class="overview-pin pin-'+type+'" style="--pin-x:'+x/w*100+'%;--pin-y:'+y/h*100+'%"><button class="pin-point" type="button" data-overview-pin aria-label="Shared '+type+'" aria-describedby="'+id+'" aria-expanded="false" aria-controls="'+id+'"></button><div class="pin-caption"><strong>Shared '+type+'</strong><code id="'+id+'">'+ll.join(', ')+'</code></div></div>';
+    };
+    return '<div class="overview-map '+klass+'" style="--ratio:'+w+'/'+h+'"><img width="'+w+'" height="'+h+'" src="'+lens+esc(v.file)+'" alt="Terrain and existing streets around the two budget points in Leyte"><span class="map-place">⌖ &nbsp; Leyte, PH</span><span class="map-north" aria-label="North">N<br>▲</span>'+marker('end',v.endXY,design.endLatLon)+marker('start',v.startXY,design.startLatLon)+'<span class="overview-scale" aria-label="Scale: 200 metres" style="--bar:'+v.bar200mPixels/w*100+'%"><span aria-hidden="true">200 m</span></span><button class="full-map-button icon-button" type="button" data-full-map aria-label="Full map">'+expandIcon+'<span>Full map</span></button></div>';
+  };
+  overview.innerHTML='<figure class="editorial-map">'+design.views.map((v,i)=>mapView(v,i?'overview-mobile':'overview-desktop')).join('')+
+    '<figcaption><span>Listed endpoints only. No route shown.</span><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> <span aria-hidden="true">·</span> USGS terrain</span></figcaption></figure>';
+  const dots=[...all].sort((a,b)=>row(a)-row(b)).map(f=>'<i'+(matches.has(row(f))?' class="dot-match"':'')+'></i>').join('');
+  region.innerHTML='<div><h2>Only '+matches.size+' of '+totals.entries+'</h2><p>Eastern Visayas entries share both points.</p></div><div class="dot-grid" aria-hidden="true">'+dots+'</div><a href="#explore">Explore all '+totals.entries+' entries <span aria-hidden="true">→</span></a><button id="copy-comparison" type="button">Copy comparison link</button>';
+}
+region.addEventListener('click',e=>{if(e.target.closest('#copy-comparison'))copy(canonical('#compare'));});
+function openEvidence(trigger) {
+  evidenceTrigger=trigger;
+  const group=state.ids.map(id=>byId.get(id)).filter(Boolean);
+  document.querySelector('#evidence-body').innerHTML=group.map(f=>{
+    const p=f.properties;
+    const note=design.transcriptions.find(n=>n.regionRow===row(f));
+    return '<article class="evidence-record"><div class="evidence-row-title"><h3>Row '+p.project_row_on_page+' <a href="#'+stableId(f)+'">'+esc(p.locality_label)+'</a></h3><strong>'+esc(pesos(p.appropriation_php))+'</strong></div><p>'+esc(note?.projectNameAsPrinted??p.location_short)+'</p>'+
+    '<dl class="evidence-coords"><div><dt>Start</dt><dd>'+esc(p.start_lat)+', '+esc(p.start_lon)+'</dd></div><div><dt>End</dt><dd>'+esc(p.end_lat)+', '+esc(p.end_lon)+'</dd></div></dl>'+
+    '<details><summary>See the original printed row</summary><a href="./data/DBM-page79-row'+p.project_row_on_page+'.png" target="_blank" rel="noopener"><img loading="lazy" alt="Original DBM project entry '+p.project_row_on_page+' (transcribed above)" src="./data/DBM-page79-row'+p.project_row_on_page+'.png"></a></details></article>';
+  }).join('')+'<p class="plain-caveat">'+information+'<span>Both entries list the same points. The budget alone can’t explain the match.</span></p><div class="evidence-footer"><a class="btn primary" href="'+esc(group[0]?.properties.source_url)+'" target="_blank" rel="noopener">Open the original PDF ↗</a><p>Find “Kadaohan” if the PDF opens on page 1.</p><a href="'+publishedPdf+'#page=79" target="_blank" rel="noopener">Open saved copy</a><form method="dialog"><button class="btn" type="submit">Back to comparison</button></form></div>';
+  evidence.showModal();evidence.scrollTop=0;
+}
+evidence.addEventListener('close',()=>evidenceTrigger?.focus({preventScroll:true}));
+evidence.addEventListener('click',e=>{if(e.target.closest('a[href^="#"]'))evidence.close();});
+function openFullMap(trigger){
+  mapTrigger=trigger;document.querySelector('#map-dialog-body').append(frame);
+  frame.hidden=false;fullMap.showModal();
+  void ensureMap();
+  requestAnimationFrame(()=>{map?.resize();updateMap();});
+}
+fullMap.addEventListener('close',()=>{
+  mapHome.append(frame);frame.hidden=false;mapHome.hidden=state?.view==='compare'||state?.view==='methods';
+  document.querySelector('#map-dialog-pin').replaceChildren();
+  if(mapTrigger?.isConnected)mapTrigger.focus({preventScroll:true});
+});
 function details() {
   const f=byId.get(state.ids[0]),p=f.properties;
   const match=totals.matchingGroups.some(g=>g.includes(f));
@@ -95,6 +165,7 @@ function methods() {
   '<div class="totals"><span>'+fmt.format(totals.entries)+' entries</span><span>'+pesos(totals.total)+' appropriated</span><span>'+fmt.format(totals.distinctPositions)+' distinct pin positions</span></div>'+
   '<h2>Reproduce the Leyte example</h2><p>Open PDF page 79 (printed page 818) and find the third and fourth project rows. Compare the two coordinate pairs in that order. The Region VIII extract runs from PDF pages 75 through 87. The first and last pages also include entries from neighboring regions.</p>'+
   source(state.ids.length?state.ids.map(id=>byId.get(id)):totals.matchingGroups[0])+
+  '<h2>Map sources</h2><p>Overview streets: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. SRTM data courtesy of the U.S. Geological Survey, via <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>. Terrain is smoothed for context and is not suitable for surveying or inferring project alignments.</p>'+
   '<h2>What a pin means</h2><p>Start and end are the coordinates listed for a budget entry. In the GeoJSON they are stored as longitude, latitude. We display latitude, longitude in entry details. No pin was moved to match a label, and no road shape is inferred. The map background is only geographic context.</p>'+
   '<h2>How matches are counted</h2><p>We compare all four numbers in order with no rounding. There are '+fmt.format(totals.endpointInstances)+' endpoint instances and '+fmt.format(totals.distinctPairs)+' different ordered pairs. Rows 57 and 58 are the only full match. Rows 20 and 21 share one point only, not both. The two Tacloban City rows without a listed province remain under “Unspecified province.”</p>'+
   '<h2>What the budget cannot tell us</h2><p>These are appropriations. They do not establish payments, completion, construction quality, fraud, or duplicate spending. Identical coordinates need checking, not an accusation. This is an independent project, not a government service.</p>'+
@@ -109,50 +180,71 @@ function renderPin(info) {
   div.innerHTML='<strong id="pin-heading" tabindex="-1">'+(info.links.length===1?'Budget entry at this pin':'Budget entries at this shared pin')+'</strong>'+
     '<p>'+esc(info.lat)+', '+esc(info.lon)+'</p><ul>'+cards+'</ul><button class="btn" type="button" id="close-pin">Close pin details</button>';
   const inner=panel.querySelector('.panel-inner');
-  inner.querySelector('h1').after(div);
+  if(fullMap.open)document.querySelector('#map-dialog-pin').replaceChildren(div);
+  else (inner.querySelector('h1,h2')||inner.firstElementChild).after(div);
   div.querySelector('#pin-heading').focus();
 }
 function render() {
   state=parseHash(location.hash,all); pin=null;
   panel.scrollTop=0;
   const isMethods=state.view==='methods';
-  frame.hidden=isMethods; stage.classList.toggle('methods-mode',isMethods);
+  const compare=state.view==='compare';
+  mapHome.hidden=isMethods||compare;stage.classList.toggle('methods-mode',isMethods);stage.classList.toggle('compare-mode',compare);
+  overview.hidden=region.hidden=!compare;
+  if(compare)renderOverview();else {overview.replaceChildren();region.replaceChildren();}
+  document.querySelectorAll('[data-nav]').forEach(link=>{if(link.dataset.nav===state.view)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
   const html={compare:comparison,entry:details,explore:explorer,methods}[state.view]();
   panel.innerHTML='<div class="panel-inner">'+html+'</div>';
   if(state.view==='explore'){
     const q=panel.querySelector('#query'),p=panel.querySelector('#province'),w=panel.querySelector('#work');
-    const filter=()=>{filters={query:q.value,province:p.value,work:w.value};renderList();};
+    const filter=()=>{filters={query:q.value,province:p.value,work:w.value};globalQuery.value=filters.query;renderList();};
     panel.querySelector('#filters').addEventListener('submit',e=>{e.preventDefault();filter();});
     q.addEventListener('input',filter); p.addEventListener('change',filter); w.addEventListener('change',filter);
     panel.querySelector('#show-all').addEventListener('click',()=>{q.value=p.value=w.value='';filter();});
     renderList();
-  } else updateMap();
+  } else if(!compare)updateMap();
+  if (!compare && !isMethods) void ensureMap();
   document.title=state.view==='compare'?'BudgetLens PH':panel.querySelector('h1').textContent+' | BudgetLens PH';
 }
 panel.addEventListener('click',e=>{
+  const evidenceBtn=e.target.closest('#read-evidence');if(evidenceBtn){openEvidence(evidenceBtn);return;}
   const copyBtn=e.target.closest('[data-copy]');
   if(copyBtn){copy(copyBtn.dataset.copy);return;}
-  if(e.target.closest('#close-pin')){document.querySelector('#pin-evidence')?.remove();pin=null;panel.querySelector('h1')?.focus({preventScroll:true});return;}
+  if(e.target.closest('#close-pin')){document.querySelector('#pin-evidence')?.remove();pin=null;panel.querySelector('h1,h2')?.focus({preventScroll:true});return;}
 });
-document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();panel.querySelector('h1')?.focus();});
-document.querySelector('#find-link').addEventListener('click',()=>{if(state?.view==='explore')panel.querySelector('#query')?.focus();});
+document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();panel.querySelector('h1,h2')?.focus();});
+overview.addEventListener('click',e=>{
+  const mapButton=e.target.closest('[data-full-map]');if(mapButton){openFullMap(mapButton);return;}
+  const marker=e.target.closest('[data-overview-pin]');if(marker)marker.setAttribute('aria-expanded',String(marker.getAttribute('aria-expanded')!=='true'));
+});
+fullMap.addEventListener('click',e=>{
+  if(e.target.closest('#close-pin')){e.target.closest('#pin-evidence').remove();fullMap.querySelector('.close-x')?.focus();}
+  if(e.target.closest('a[href^="#"]'))fullMap.close();
+});
+document.querySelector('#global-search').addEventListener('submit',e=>{
+  e.preventDefault();
+  if (!all.length) return;
+  filters={query:globalQuery.value,province:'',work:''};searchFocus=true;
+  if(state?.view==='explore'){render();panel.querySelector('#query')?.focus();searchFocus=false;}else location.hash='explore';
+});
+document.querySelector('.mast-menu').addEventListener('click',e=>{if(e.target.closest('a'))document.querySelector('.mast-menu').open=false;});
 window.addEventListener('hashchange',()=>{
   if(!all.length)return;
   render();window.scrollTo(0,0);
-  const title=panel.querySelector('#view-title');
-  title?.focus({preventScroll:true});
+  const title=document.querySelector('#view-title');
+  if(searchFocus){panel.querySelector('#query')?.focus({preventScroll:true});searchFocus=false;}else title?.focus({preventScroll:true});
 });
 (async function boot(){
   try {
     const response=await fetch(dataPath+'.geojson');
     if(!response.ok)throw new Error('Snapshot not available');
-    const data=await response.json();
+    const [data,noteResponse]=await Promise.all([response.json(),fetch(lens+'Map-and-source-notes.json')]);
+    if(!noteResponse.ok)throw Error('Design notes unavailable');
+    design=await noteResponse.json();
     const unique=new Map();
     for(const f of data.features){if(!unique.has(stableId(f)))unique.set(stableId(f),f);}
     all=Array.from(unique.values());byId=new Map(all.map(f=>[row(f),f]));totals=summarize(all);
     if(!all.length)throw new Error('Snapshot is empty');
-    try{map=initMap(document.querySelector('#map'),{onPin: info=>{pin=info;renderPin(info);}});}
-    catch(err){console.warn('Map unavailable',err);document.querySelector('#map').innerHTML='<p class="map-label">Map unavailable. The full list and source links still work.</p>';}
     render();
   } catch(err){
     console.error(err);

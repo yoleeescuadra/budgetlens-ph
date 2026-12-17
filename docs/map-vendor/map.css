@@ -1,8 +1,4 @@
 .bl-map.leaflet-container {background-color:#142e35;background-image:linear-gradient(#ffffff0a 1px,transparent 1px),linear-gradient(90deg,#ffffff0a 1px,transparent 1px);background-size:32px 32px;isolation:isolate;font-family:inherit;}
-.bl-map-control {position:absolute;z-index:1000;left:12px;top:12px;display:flex;align-items:center;gap:7px;max-width:calc(100% - 62px)}
-.bl-map-mode,.bl-map-status {display:inline-flex;align-items:center;padding:6px 10px;background:#072e2d;color:#fff;font-size:.78rem;font-weight:650;line-height:1.25;border-radius:7px}
-.bl-map-mode {min-height:38px;border:1px solid #c1dad3;cursor:pointer;white-space:nowrap}
-.bl-map-status {font-weight:500;}
 .bl-map .leaflet-control-attribution {background:#d5e4dc;color:#203f39;font-size:11px}
 .bl-map .leaflet-control-attribution a {color:#123831}
 .bl-pin span {position:relative;display:grid;place-items:center;width:28px;height:28px;margin:0 auto;background:#ffe27c;color:#14312c;border:2px solid #15342d;border-radius:50% 50% 50% 9px;transform:rotate(-45deg);font:800 0/1 system-ui;box-shadow:0 2px 5px #0008;}
@@ -12,14 +8,19 @@
 .bl-pin-both span::after {content:'↕'}
 .bl-pin-selected span {box-shadow:0 0 0 3px #fce394a0,0 3px 8px #0009;}
 .bl-pin:focus-visible,.bl-map-mode:focus-visible {outline:3px solid white;outline-offset:3px}
-.bl-map-control{top:67px;left:18px}
 .bl-map .leaflet-tile-pane{filter:saturate(.80) contrast(.98)}
-.bl-inset{position:absolute;z-index:500;right:13px;bottom:28px;width:162px;border:1px solid #c9e4d4;border-radius:12px;overflow:hidden;background:#17333e;color:white;box-shadow:0 4px 19px #092b3480;pointer-events:none}
-.bl-inset svg{display:block;overflow:hidden}
-.bl-inset-land{fill:#789f8c;stroke:#c6e1d5;stroke-width:.45;fill-rule:evenodd}
-.bl-inset-dot{fill:#ffcb57;stroke:#0b3039;stroke-width:1.1}
-.bl-inset span{display:block;padding:6px 9px;border-top:1px solid #7fa49a;font-size:.75rem;font-weight:750}
-.bl-pin-label{position:absolute;top:-3px;left:35px;background:#0b3039;color:white;font:750 .82rem/1 system-ui;border-radius:6px;padding:6px 8px;box-shadow:0 1px 5px #0007;white-space:nowrap}
-.bl-pin-end .bl-pin-label{left:auto;right:35px}
-@media(max-width:800px){.bl-map-control{top:44px;left:10px}.bl-map-mode{min-height:33px}.bl-inset{display:none}.bl-pin-label{font-size:.74rem;padding:4px 5px}}
-@media(max-width:800px){.bl-map-control{top:auto;left:auto;right:8px;bottom:31px;max-width:calc(100% - 18px);justify-content:flex-end}.bl-map-status{display:none}.bl-map-status:not(:empty){font-size:.72rem}.bl-map-control:has(.bl-map-mode[aria-pressed="false"]) .bl-map-status{display:inline-flex}}
+/* Keep zoom and background controls out of the plotting area. */
+.bl-map-control{position:static;z-index:auto;max-width:none;display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap}
+.bl-map-control select,.bl-map-control .bl-map-btn{height:44px;border:1px solid #789f96;background:#0b3936;color:white;border-radius:7px;font:650 .81rem/1 system-ui;padding-inline:9px}
+.bl-map-control select{max-width:100%}
+.bl-map-control .bl-map-btn{min-width:44px;cursor:pointer}
+.bl-map-control .bl-map-status{display:inline;color:#173f36;background:transparent;padding:0;font-size:.76rem;}
+.bl-map-control .bl-map-status:empty{display:none}
+.bl-map-control>:focus-visible{outline:3px solid #ae5e1a;outline-offset:2px}
+.bl-pin-selected span{background:#ffd154;border:2px solid #fff;box-shadow:0 2px 10px #000a}
+.bl-pin-selected .bl-pin-label{top:1px}
+.bl-pin-start .bl-pin-label{left:auto;right:35px}
+.bl-pin-end .bl-pin-label{left:35px;right:auto}
+.bl-pin-label{pointer-events:none}
+.bl-pin .bl-pin-label{position:absolute;top:2px;color:#fff;background:#0b3039;border-radius:6px;padding:5px 7px;font:750 12px/1 system-ui;box-shadow:0 1px 4px #0007;white-space:nowrap}
+@media(max-width:800px){.bl-pin .bl-pin-label{font-size:11px;padding:4px 5px}}

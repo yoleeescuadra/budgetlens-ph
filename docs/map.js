@@ -8,8 +8,8 @@ ms.rel='stylesheet';ms.href=new URL('map.css',assets);document.head.append(ms);
 
 export function initMap(el,{onPin}={}) {
   el.classList.add('bl-map');
-  const map=L.map(el,{scrollWheelZoom:false,attributionControl:false,zoomControl:false,maxZoom:17,minZoom:5}).setView([11.4,124.97],8);
-  L.control.zoom({position:'topright'}).addTo(map);
+  const map=L.map(el,{scrollWheelZoom:false,attributionControl:false,zoomControl:false,maxZoom:16,minZoom:5}).setView([11.4,124.97],8);
+  map.createPane('satelliteImagery').style.zIndex='425';
   L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
   const attribution=L.control.attribution({prefix:false}).addTo(map);
   attribution.addAttribution('Land outline: <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>');
@@ -17,45 +17,53 @@ export function initMap(el,{onPin}={}) {
   const local=L.geoJSON(null,{interactive:false,style:{color:'#789088',weight:1,fillColor:'#34564c',fillOpacity:0.95}}).addTo(map);
   const control=document.createElement('div');
   control.className='bl-map-control';
-  const switcher=document.createElement('button');
-  switcher.type='button';switcher.className='bl-map-mode';switcher.textContent='Street map';switcher.setAttribute('aria-pressed','false');
+  const mount=el.closest('#map-frame')?.querySelector('.map-actions');
+  if(mount) mount.append(control); else el.after(control);
+  const select=document.createElement('select');
+  select.className='bl-map-mode';
+  select.setAttribute('aria-label','Map background');
+  select.innerHTML='<option value="coastline">Coastline</option><option value="street">Street map</option>';
+  const zoomOut=document.createElement('button'), zoomIn=document.createElement('button'), reset=document.createElement('button');
+  for(const [btn,label,content] of [[zoomOut,'Zoom out','−'],[zoomIn,'Zoom in','+'],[reset,'Fit map to current results','Recenter']]){
+    btn.type='button'; btn.className='bl-map-btn';btn.setAttribute('aria-label',label);btn.textContent=content;
+  }
+  zoomOut.onclick=()=>map.zoomOut();
+  zoomIn.onclick=()=>{if(map.getZoom()<(el.clientWidth<500?15:16))map.zoomIn();};
+  reset.onclick=()=>focusBounds();
   const status=document.createElement('span');
-  status.className='bl-map-status';status.setAttribute('role','status');status.textContent='Coastline map';
-  control.append(switcher,status);el.append(control);L.DomEvent.disableClickPropagation(control);L.DomEvent.disableScrollPropagation(control);
-  fetch(new URL('visayas-land.geojson',assets)).then(r=>{if(!r.ok)throw Error();return r.json()}).then(g=>local.addData(g)).catch(()=>{if(!tilesOn)status.textContent='Map background unavailable · pins still work'});
-  const inset=document.createElement('div');
-  inset.className='bl-inset'; inset.setAttribute('aria-hidden','true');
-  inset.innerHTML='<svg viewBox="0 0 160 130" width="160" height="130"></svg><span>Eastern Visayas</span>';
-  el.append(inset);
-  const insetSvg=inset.querySelector('svg');
-  const project=([lon,lat])=>[12+(lon-122.9)*37,9+(12.9-lat)*33];
-  const svgNS='http://www.w3.org/2000/svg';
-  fetch(new URL('visayas-land.geojson',assets)).then(r=>r.json()).then(g=>{
-    const path=document.createElementNS(svgNS,'path');
-    const parts=[];
-    const draw=(poly)=>poly.forEach(r=>parts.push('M'+r.map(q=>project(q).map(v=>v.toFixed(1)).join(',')).join('L')+'Z'));
-    g.features.forEach(f=>f.geometry.type==='Polygon'?draw(f.geometry.coordinates):f.geometry.coordinates.forEach(draw));
-    path.setAttribute('d',parts.join(''));path.setAttribute('class','bl-inset-land');
-    insetSvg.prepend(path);
-  }).catch(()=>{inset.hidden=true});
-  const insetDot=document.createElementNS(svgNS,'circle');
-  insetDot.setAttribute('r','4');insetDot.setAttribute('class','bl-inset-dot');insetSvg.append(insetDot);
-  let tilesOn=false, failures=0, loads=0;
-  const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:17,keepBuffer:1});
-  const setTiles=(next,message)=>{
-    tilesOn=next;
-    switcher.setAttribute('aria-pressed',String(next));switcher.textContent=next?'Coastline map':'Street map';
-    if(next){failures=0;loads=0;status.textContent='Loading street map';tiles.addTo(map)}
-    else{tiles.remove();if(!map.hasLayer(local))local.addTo(map);status.textContent=message||'Coastline map'}
+  status.className='bl-map-status';status.setAttribute('role','status');
+  control.append(select,zoomOut,zoomIn,reset,status);
+  let mode='coastline', loads=0, landReady=true, satellite=null, userMode=false;
+  const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:16,keepBuffer:1});
+  const setMode=(next,message='')=>{
+    mode=next;select.value=next;
+    tiles.remove();satellite?.remove();
+    if(!map.hasLayer(local))local.addTo(map);
+    if(next==='street'){loads=0;status.textContent='Loading streets';tiles.addTo(map)}
+    else if(next==='satellite'&&satellite){status.textContent='Leyte imagery only';satellite.addTo(map)}
+    else status.textContent=message||(!landReady?'Background unavailable; pins still work':'');
   };
-  switcher.addEventListener('click',()=>setTiles(!tilesOn));
-  tiles.on('tileload',()=>{loads++;if(tilesOn){status.textContent='Street map';if(map.hasLayer(local))local.remove();}});
-  tiles.on('tileerror',()=>{failures++;if(tilesOn&&loads===0&&failures>=1)setTiles(false,'Street map unavailable · pins still work')});
-  setTiles(true);
-  const fitOptions={padding:[42,44],maxZoom:15,animate:false};
+  select.onchange=()=>{userMode=true;setMode(select.value)};
+  tiles.on('tileload',()=>{loads++;if(mode==='street'){status.textContent='';if(map.hasLayer(local))local.remove()}});
+  tiles.on('tileerror',()=>{if(mode==='street'&&loads===0)setMode('coastline','Street layer unavailable')});
+  fetch(new URL('visayas-land.geojson',assets)).then(r=>{if(!r.ok)throw Error();return r.json()}).then(g=>local.addData(g)).catch(()=>{landReady=false;if(mode==='coastline')status.textContent='Background unavailable; pins still work'});
+  fetch(new URL('leyte-satellite.json',assets)).then(r=>{if(!r.ok||!(r.headers.get('content-type')||'').includes('json'))return null;return r.json()}).then(g=>{
+    if(!g||!Array.isArray(g.bounds))return;
+    satellite=L.imageOverlay(new URL('leyte-satellite.webp',assets).href,g.bounds,{pane:'satelliteImagery',interactive:false,attribution:'<a href="https://dataspace.copernicus.eu/">Contains modified Copernicus Sentinel data (2025)</a>'});
+    satellite.on('error',()=>{if(mode==='satellite')setMode('coastline','Satellite unavailable')});
+    select.prepend(new Option('Satellite · Leyte','satellite'));
+    autoMode();
+  }).catch(()=>{});
+  const fitOptions={padding:[34,45],maxZoom:16,animate:false};
   let bounds=null, prevAll=null, index=new Map();
+  const autoMode=()=>{
+    if(userMode||!satellite||!bounds?.isValid())return;
+    const covered=satellite.getBounds().contains(bounds);
+    if(covered&&mode!=='satellite')setMode('satellite');
+    else if(!covered&&mode==='satellite')setMode('coastline');
+  };
   const key=(a,b)=>JSON.stringify([a,b]);
-  const focusBounds=()=>{if(bounds?.isValid())map.fitBounds(bounds,fitOptions)};
+  const focusBounds=()=>{if(bounds?.isValid())map.fitBounds(bounds,{...fitOptions,maxZoom:el.clientWidth<500?14:16})};
   const render=({all,filtered,selectedIds=[],fit=true})=>{
     if(prevAll!==all) {
       index=new Map();
@@ -81,15 +89,13 @@ export function initMap(el,{onPin}={}) {
       const glyph=type==='both'?'↕':type==='start'?'S':'E';
       const label=roles.join(' and ') + ' pin, '+links.length+(links.length===1?' reference':' references')+'; '+links.map(link=>'row '+link.id).join(', ');
       const icon=L.divIcon({className:'bl-pin bl-pin-'+type+(isSelected?' bl-pin-selected':''),html:'<span>'+glyph+'</span>'+(isSelected&&type!=='both'?'<b class="bl-pin-label">'+(type==='start'?'Start':'End')+'</b>':''),iconSize:[32,36],iconAnchor:[16,35]});
-      const marker=L.marker([lat,lon],{icon,title:label,alt:label,riseOnHover:true,zIndexOffset:isSelected?1000:0}).addTo(markers);
+      const marker=L.marker([lat,lon],{icon,title:label,alt:label,keyboard:isSelected,riseOnHover:true,zIndexOffset:isSelected?1000:0}).addTo(markers);
       marker.getElement().setAttribute('aria-label',label);
       marker.on('click',()=>onPin?.({lat,lon,links}));
-      marker.getElement().addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();onPin?.({lat,lon,links})}});
+      if(isSelected)marker.getElement().addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();onPin?.({lat,lon,links})}});
     }
     if(!pts.length&&shown.size)pts=[...shown.values()];
-    inset.hidden=!selected.size||!pts.length;
-    if(pts.length){const [x,y]=project([pts.reduce((s,p)=>s+p[1],0)/pts.length,pts.reduce((s,p)=>s+p[0],0)/pts.length]); insetDot.setAttribute('cx',x);insetDot.setAttribute('cy',y);}
-    if(fit){bounds=L.latLngBounds(pts);map.invalidateSize({pan:false,animate:false});focusBounds()}
+    if(fit){bounds=L.latLngBounds(pts);map.invalidateSize({pan:false,animate:false});focusBounds();autoMode()}
   };
   const resize=()=>map.invalidateSize({pan:false,animate:false});
   const observer=new ResizeObserver(()=>{resize();if(bounds?.isValid())focusBounds()});

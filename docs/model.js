@@ -13,7 +13,8 @@ export function filterEntries(features, {query = '', province = '', work = ''} =
     if (province && provinceLabel(feature) !== province) return false;
     if (work && p.work !== work) return false;
     const label = normalize([p.location_short, p.locality_label, provinceLabel(feature), p.work].join(' '));
-    return tokens.every(token => label.includes(token));
+    const aliases = [p.location_short, p.locality_label].map(value => normalize(String(value ?? '').replace(/(?<=[\p{L}\p{N}])[\p{Pd}\u00ad]+(?=[\p{L}\p{N}])/gu, '')));
+    return tokens.every(token => label.includes(token) || aliases.some(alias => alias.includes(token)));
   });
 }
 const points = f => f.geometry.coordinates;
